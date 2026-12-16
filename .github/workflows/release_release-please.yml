@@ -18,36 +18,47 @@ jobs:
   release-please:
     runs-on: ubuntu-22.04
     steps:
-      - name: Extract branch name
-        run: echo "branch=$(echo ${GITHUB_REF#refs/heads/})" >> $GITHUB_OUTPUT
-        id: extract_branch
-
       - name: Release
-        uses: werf/third-party-release-please-action@3ffe30dc066891c7448316bcb9af81ede504b2b4 # werf
+        id: release
+        uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759 # v5.0.3
         with:
-          default-branch: ${{ steps.extract_branch.outputs.branch }}
-          release-type: go
+          target-branch: ${{ github.ref_name }}
           token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
-          release-notes-header: "## Changelog"
-          release-notes-footer: |
-            ## Installation
 
-            Download `trx` binaries from here:
-            * [Linux amd64](https://tuf.trx.flant.com/targets/releases/{{> version }}/linux-amd64/bin/trx) ([PGP signature](https://tuf.trx.flant.com/targets/signatures/{{> version }}/linux-amd64/bin/trx.sig))
-            * [Linux arm64](https://tuf.trx.flant.com/targets/releases/{{> version }}/linux-arm64/bin/trx) ([PGP signature](https://tuf.trx.flant.com/targets/signatures/{{> version }}/linux-arm64/bin/trx.sig))
-            * [macOS amd64](https://tuf.trx.flant.com/targets/releases/{{> version }}/darwin-amd64/bin/trx) ([PGP signature](https://tuf.trx.flant.com/targets/signatures/{{> version }}/darwin-amd64/bin/trx.sig))
-            * [macOS arm64](https://tuf.trx.flant.com/targets/releases/{{> version }}/darwin-arm64/bin/trx) ([PGP signature](https://tuf.trx.flant.com/targets/signatures/{{> version }}/darwin-arm64/bin/trx.sig))
-            * [Windows amd64](https://tuf.trx.flant.com/targets/releases/{{> version }}/windows-amd64/bin/trx.exe) ([PGP signature](https://tuf.trx.flant.com/targets/signatures/{{> version }}/windows-amd64/bin/trx.exe.sig))
-              
-            These binaries were signed with PGP and could be verified with [this PGP public key](https://raw.githubusercontent.com/flant/trx/refs/heads/main/trx.asc).
+      - name: Add changelog header and installation footer to release notes
+        if: ${{ !cancelled() && steps.release.outputs.release_created == 'true' }}
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+          BODY: ${{ steps.release.outputs.body }}
+          TAG: ${{ steps.release.outputs.tag_name }}
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          {
+            echo "## Changelog"
+            printf '%s\n' "$BODY" | sed -E '1{/^#+ \[/d;}'
+            cat <<EOF
 
-            For example, `trx` binary can be downloaded, verified with `gpg` and then installed to `~/bin/` on Linux with these commands:
-            ```shell
-            curl -sSLO "https://tuf.trx.flant.com/targets/releases/{{> version }}/linux-amd64/bin/trx" -O "https://tuf.trx.flant.com/targets/signatures/{{> version }}/linux-amd64/bin/trx.sig"
-            curl -sSL https://raw.githubusercontent.com/flant/trx/refs/heads/main/trx.asc | gpg --import
-            gpg --verify trx.sig trx
-            install -D trx ~/bin/trx
-            ```
+          ## Installation
+
+          Download \`trx\` binaries from here:
+          * [Linux amd64](https://tuf.trx.flant.com/targets/releases/$VERSION/linux-amd64/bin/trx) ([PGP signature](https://tuf.trx.flant.com/targets/signatures/$VERSION/linux-amd64/bin/trx.sig))
+          * [Linux arm64](https://tuf.trx.flant.com/targets/releases/$VERSION/linux-arm64/bin/trx) ([PGP signature](https://tuf.trx.flant.com/targets/signatures/$VERSION/linux-arm64/bin/trx.sig))
+          * [macOS amd64](https://tuf.trx.flant.com/targets/releases/$VERSION/darwin-amd64/bin/trx) ([PGP signature](https://tuf.trx.flant.com/targets/signatures/$VERSION/darwin-amd64/bin/trx.sig))
+          * [macOS arm64](https://tuf.trx.flant.com/targets/releases/$VERSION/darwin-arm64/bin/trx) ([PGP signature](https://tuf.trx.flant.com/targets/signatures/$VERSION/darwin-arm64/bin/trx.sig))
+          * [Windows amd64](https://tuf.trx.flant.com/targets/releases/$VERSION/windows-amd64/bin/trx.exe) ([PGP signature](https://tuf.trx.flant.com/targets/signatures/$VERSION/windows-amd64/bin/trx.exe.sig))
+
+          These binaries were signed with PGP and could be verified with [this PGP public key](https://raw.githubusercontent.com/flant/trx/refs/heads/main/trx.asc).
+
+          For example, \`trx\` binary can be downloaded, verified with \`gpg\` and then installed to \`~/bin/\` on Linux with these commands:
+          \`\`\`shell
+          curl -sSLO "https://tuf.trx.flant.com/targets/releases/$VERSION/linux-amd64/bin/trx" -O "https://tuf.trx.flant.com/targets/signatures/$VERSION/linux-amd64/bin/trx.sig"
+          curl -sSL https://raw.githubusercontent.com/flant/trx/refs/heads/main/trx.asc | gpg --import
+          gpg --verify trx.sig trx
+          install -D trx ~/bin/trx
+          \`\`\`
+          EOF
+          } > notes.md
+          gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --notes-file notes.md
 
   notify:
     if: failure()
